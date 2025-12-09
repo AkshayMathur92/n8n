@@ -39,8 +39,18 @@
     *   **NPM Packages**: The engine scans `node_modules`. It looks for `package.json` files containing an `n8n` key.
         *   `n8n.nodes`: Array of paths to node files (e.g., `dist/nodes/MyNode.node.js`).
         *   `n8n.credentials`: Array of paths to credential definitions.
+    *   **Community Nodes**: A subset of NPM packages identified by:
+        *   Package name starting with `n8n-nodes-`.
+        *   `package.json` keyword `n8n-community-node-package`.
+        *   Loaded via `LoadNodesAndCredentials` in `packages/cli` which uses `LazyPackageDirectoryLoader`.
     *   **Custom Directory**: The `CustomDirectoryLoader` scans a specific directory (e.g., `~/.n8n/custom`) for files ending in `.node.js` and `.credentials.js`.
-    *   **Dynamic Loading**: Nodes are loaded at startup. The `LoadNodesAndCredentials` utility in `packages/cli` orchestrates this using the loaders from `packages/core`.
+    *   **Dynamic Loading**: Nodes are loaded at startup. The `LoadNodesAndCredentials` utility in `packages/cli` orchestrates this.
+
+*   **Documentation & Discovery:**
+    *   **Community Docs (Codex)**: Nodes can define a `codex` property in `INodeTypeDescription` (Type: `CodexData`).
+        *   This metadata maps nodes to categories, subcategories, and external resources.
+        *   `resources` field allows linking to `primaryDocumentation` and `credentialDocumentation`.
+    *   **Documentation URL**: `documentationUrl` in `INodeTypeBaseDescription` points to external documentation.
 
 ### 2. Data Flow Analysis
 *   **Payload Structure:**
@@ -74,5 +84,10 @@
 
 *   **Scalability:**
     *   **Vertical**: Limited by the single Node.js process (CPU/Memory).
-    *   **Horizontal**: `packages/cli/src/scaling` indicates support for "Workers". The main process delegates workflow executions to worker processes (via Redis typically). This allows scaling the number of concurrent workflow executions, but a single workflow execution (and thus its nodes) runs on a single worker.
+    *   **Queue Mode (Horizontal)**:
+        *   Implemented in `packages/cli/src/scaling` using `ScalingService`.
+        *   Uses **Bull** (Redis-based queue) to manage execution jobs.
+        *   **Main Process**: Enqueues workflow executions (`job-enqueued`).
+        *   **Worker Process**: Dequeues and executes jobs (`job-dequeued`). Workers run the same `WorkflowExecute` logic but in a separate process.
+        *   This allows distributing the load of multiple workflow executions across multiple worker instances, although a single workflow run is still bound to one worker.
     *   **Discovery**: Loading many nodes (thousands) at startup could increase startup time as `nodes-loader` scans files synchronously/asynchronously.
